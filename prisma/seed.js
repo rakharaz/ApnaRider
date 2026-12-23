@@ -54,7 +54,8 @@ async function main() {
   }
 
   const mobile = process.env.ADMIN_MOBILE || '03000000000';
-  const password = process.env.ADMIN_PASSWORD || 'Admin@12345';
+  const password = process.env.ADMIN_PASSWORD;
+  if (!password) throw new Error('ADMIN_PASSWORD is required to seed the admin account');
   const name = process.env.ADMIN_NAME || 'SmartRider Admin';
   const passwordHash = await bcrypt.hash(password, 10);
   await prisma.user.upsert({

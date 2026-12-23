@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/db';
-import { setSessionCookie, dashboardFor } from '@/lib/auth';
+import { issueTokens, dashboardFor } from '@/lib/auth';
 import { normalizeMobile } from '@/lib/validators';
 
 const MAX_ATTEMPTS = 5;
@@ -40,6 +40,7 @@ export async function POST(req) {
   if (user.status === 'BLOCKED') return bad('Your account has been blocked. Please contact support.', 403);
 
   await prisma.user.update({ where: { id: user.id }, data: { failedAttempts: 0, lockedUntil: null } });
-  await setSessionCookie(user);
-  return NextResponse.json({ redirect: dashboardFor(user.role) });
+  const res = NextResponse.json({ redirect: dashboardFor(user.role) });
+  await issueTokens(res, user);
+  return res;
 }

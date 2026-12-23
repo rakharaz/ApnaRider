@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/db';
-import { setSessionCookie, dashboardFor } from '@/lib/auth';
+import { issueTokens, dashboardFor } from '@/lib/auth';
 import { normalizeMobile, isValidMobile, normalizeCnic, isValidCnic, isValidEmail, VEHICLE_TYPES } from '@/lib/validators';
 
 const bad = (error, status = 400) => NextResponse.json({ error }, { status });
@@ -48,6 +48,7 @@ export async function POST(req) {
     data: { name, mobile, email, role, cityId: city.id, passwordHash: await bcrypt.hash(password, 10), ...extra }
   });
 
-  await setSessionCookie(user);
-  return NextResponse.json({ redirect: dashboardFor(user.role) }, { status: 201 });
+  const res = NextResponse.json({ redirect: dashboardFor(user.role) }, { status: 201 });
+  await issueTokens(res, user);
+  return res;
 }

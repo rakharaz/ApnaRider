@@ -1,0 +1,512 @@
+{
+  "info": {
+    "_postman_id": "73c6df49-43bd-4fac-a64f-d85a69159ed6",
+    "name": "SmartRider API",
+    "description": "SmartRider auth, customer order, rider shopping, price approval, and admin API checks. Set the collection variables cityId, itemId, categoryId, adminIdentifier, and adminPassword for your local database. Requests requiring rider/customer/admin roles must be run after logging into that role; Postman retains the sr_access cookie for the selected baseUrl. Run Register customer and Login customer before customer order requests. Run market-price submission while a rider-owned order is in SHOPPING and set orderItemId; slip upload needs a purchased item and a JPEG/PNG/WebP file selected in Postman. Price approval decision requests require pending approval IDs. Admin write operations may alter your local database.",
+    "schema": "https://getpostman.com"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "cityId", "value": "1" },
+    { "key": "customerPassword", "value": "ReplaceThis123!" },
+    { "key": "newMobile", "value": "" },
+    { "key": "adminIdentifier", "value": "replace-with-admin-mobile-or-email" },
+    { "key": "adminPassword", "value": "replace-with-admin-password" },
+    { "key": "itemId", "value": "1" },
+    { "key": "categoryId", "value": "1" },
+    { "key": "orderId", "value": "1" },
+    { "key": "orderItemId", "value": "1" },
+    { "key": "approvalId", "value": "1" },
+    { "key": "rejectionApprovalId", "value": "2" },
+    { "key": "disputeId", "value": "1" },
+    { "key": "price", "value": "140" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register customer",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('newMobile', '0300' + Date.now().toString().slice(-7));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('registers a customer and sets the session', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.redirect).to.eql('/customer');",
+                  "  pm.expect(pm.response.headers.get('Set-Cookie')).to.include('sr_access=');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Customer\",\n  \"mobile\": \"{{newMobile}}\",\n  \"password\": \"{{customerPassword}}\",\n  \"cityId\": {{cityId}},\n  \"role\": \"CUSTOMER\",\n  \"address\": \"12 Test Street, Sample Town\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/register",
+            "description": "Creates a uniquely numbered customer each time this request runs."
+          }
+        },
+        {
+          "name": "Login customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('customer login succeeds and sets session cookies', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().redirect).to.eql('/customer');",
+                  "  pm.expect(pm.response.headers.get('Set-Cookie')).to.include('sr_access=');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"{{newMobile}}\",\n  \"password\": \"{{customerPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Invalid login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('invalid credentials are rejected', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json()).to.have.property('error');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"does-not-exist@example.test\",\n  \"password\": \"WrongPassword123!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Customer Orders",
+      "item": [
+        {
+          "name": "Create order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('creates an order', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const order = pm.response.json().order;",
+                  "  pm.expect(order).to.have.property('id');",
+                  "  pm.expect(order).to.have.property('status');",
+                  "  pm.collectionVariables.set('orderId', String(order.id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"itemId\": {{itemId}}, \"quantity\": 2 }\n  ],\n  \"notes\": \"Postman API test order\"\n}"
+            },
+            "url": "{{baseUrl}}/api/customer/orders",
+            "description": "Requires a valid active item with an official city rate and a customer delivery address."
+          }
+        },
+        {
+          "name": "Create order - validation error",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rejects an empty order', function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json()).to.have.property('error');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"items\": []\n}" },
+            "url": "{{baseUrl}}/api/customer/orders"
+          }
+        },
+        {
+          "name": "List customer orders",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('returns a paginated list of customer orders', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.orders).to.be.an('array');",
+                  "  pm.expect(body).to.have.property('total');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/customer/orders?page=1&limit=10"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rider Market Price & Slip Upload",
+      "item": [
+        {
+          "name": "Submit market prices",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('accepts market-price submission for a shopping order', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property('status');",
+                  "  pm.expect(body.approvalsRequired).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"orderItemId\": {{orderItemId}}, \"itemStatus\": \"PURCHASED\", \"actualRate\": {{price}} }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/rider/orders/{{orderId}}/items",
+            "description": "Run with a RIDER session and submit every item in the order exactly once."
+          }
+        },
+        {
+          "name": "Upload purchase slip",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('uploads a valid purchase slip', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.json().imageUrl).to.match(/^\\/uploads\\/slips\\//);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "file", "type": "file", "src": "" }
+              ]
+            },
+            "url": "{{baseUrl}}/api/rider/orders/{{orderId}}/items/{{orderItemId}}/slip",
+            "description": "Select one JPEG, PNG, or WebP under 5 MB in the file field. The order item must be PURCHASED or SUBSTITUTED."
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "Price Approval",
+      "item": [
+        {
+          "name": "Approve price",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('approves a pending price increase', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.include({ ok: true, decision: 'APPROVED' });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approvalId\": {{approvalId}},\n  \"decision\": \"APPROVED\"\n}"
+            },
+            "url": "{{baseUrl}}/api/customer/orders/{{orderId}}/approvals"
+          }
+        },
+        {
+          "name": "Reject price - skip item",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rejects a pending price and skips the item', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.include({ ok: true, decision: 'REJECTED_SKIP' });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approvalId\": {{rejectionApprovalId}},\n  \"decision\": \"REJECTED\",\n  \"rejectionAction\": \"SKIP\"\n}"
+            },
+            "url": "{{baseUrl}}/api/customer/orders/{{orderId}}/approvals"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "Login admin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('admin login succeeds', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().redirect).to.eql('/admin');",
+                  "  pm.expect(pm.response.headers.get('Set-Cookie')).to.include('sr_access=');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"{{adminIdentifier}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Set adminIdentifier and adminPassword to an existing local ADMIN account."
+          }
+        },
+        {
+          "name": "List all orders",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('admin can list orders', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().orders).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/admin/orders?page=1&limit=20" }
+        },
+        {
+          "name": "List users",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('admin can search users', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().users).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/admin/users?role=RIDER&page=1&limit=20" }
+        },
+        {
+          "name": "List approved riders",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('admin can view approved riders', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().riders).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/admin/riders?cityId={{cityId}}" }
+        },
+        {
+          "name": "Read system settings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('admin can read system settings', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.have.property('settings');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/admin/settings" }
+        },
+        {
+          "name": "Read item catalog",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('admin can read the item catalog', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().items).to.be.an('array');",
+                  "  pm.expect(pm.response.json().categories).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/admin/items" }
+        },
+        {
+          "name": "Read official rates",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('admin can read city rates', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().rates).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/admin/rates?cityId={{cityId}}" }
+        },
+        {
+          "name": "Read disputes and escalated approvals",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('admin can review disputes and escalations', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.disputes).to.be.an('array');",
+                  "  pm.expect(body.escalatedApprovals).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/admin/disputes" }
+        },
+        {
+          "name": "Resolve dispute",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('admin resolves an open dispute', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().ok).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"dispute\",\n  \"disputeId\": {{disputeId}},\n  \"action\": \"RESOLVE\",\n  \"resolution\": \"Resolved during the API test.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/disputes",
+            "description": "Use a real OPEN or UNDER_REVIEW disputeId; this changes database state."
+          }
+        }
+      ]
+    }
+  ]
+}

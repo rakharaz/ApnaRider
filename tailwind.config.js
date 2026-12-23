@@ -4,7 +4,21 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        brand: { 50:'#ecfdf5',100:'#d1fae5',500:'#10b981',600:'#059669',700:'#047857',900:'#064e3b' }
+        // ApnaRider orange (from the logo)
+        brand: {
+          50: '#fff4ec',
+          100: '#ffe3cf',
+          500: '#ff8226',
+          600: '#ff6a00',
+          700: '#d95a00',
+          900: '#7c3400'
+        },
+        // ApnaRider dark navy/black (from the logo)
+        ink: {
+          DEFAULT: '#0b1a33',
+          800: '#12264a',
+          700: '#1d3560'
+        }
       }
     }
   },

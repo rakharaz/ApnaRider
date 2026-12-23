@@ -30,6 +30,61 @@ enum Availability {
   OFFLINE
 }
 
+enum OrderStatus {
+  PENDING
+  ASSIGNED
+  ACCEPTED
+  SHOPPING
+  AWAITING_APPROVAL
+  PURCHASED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum OrderItemStatus {
+  PENDING
+  PURCHASED
+  UNAVAILABLE
+  SUBSTITUTED
+  SKIPPED
+}
+
+enum ApprovalDecision {
+  PENDING
+  APPROVED
+  REJECTED_SKIP
+  REJECTED_FIND_OTHER
+  EXPIRED
+  ESCALATED
+}
+
+enum TimeoutPreference {
+  SKIP
+  WAIT
+  ESCALATE
+}
+
+enum ToleranceType {
+  PERCENT
+  FIXED_PKR
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  REJECTED
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  SMS
+  PUSH
+  WEBHOOK
+}
+
 model City {
   id        Int            @id @default(autoincrement())
   name      String         @unique
@@ -37,6 +92,8 @@ model City {
   users     User[]
   addresses Address[]
   riders    RiderProfile[]
+  rates     OfficialRate[]
+  orders    Order[]
 }
 
 model User {
@@ -50,11 +107,20 @@ model User {
   mobileVerified Boolean       @default(false)
   failedAttempts Int           @default(0)
   lockedUntil    DateTime?
-  cityId         Int?
-  city           City?         @relation(fields: [cityId], references: [id])
-  addresses      Address[]
-  riderProfile   RiderProfile?
-  createdAt      DateTime      @default(now())
+  cityId              Int?
+  city                City?             @relation(fields: [cityId], references: [id])
+  approvalTimeoutPref TimeoutPreference @default(SKIP)
+  addresses           Address[]
+  riderProfile        RiderProfile?
+  refreshTokens       RefreshToken[]
+  orders              Order[]
+  notifications       Notification[]
+  disputes            Dispute[]         @relation("CustomerDisputes")
+  resolvedDisputes    Dispute[]         @relation("AdminResolvedDisputes")
+  orderMessages       OrderMessage[]
+  billAdjustments     BillAdjustment[]
+  updatedSettings     SystemSetting[]
+  createdAt           DateTime          @default(now())
   updatedAt      DateTime      @updatedAt
 
   @@index([cityId])
@@ -71,6 +137,7 @@ model Address {
   isDefault   Boolean @default(false)
   latitude    Float?
   longitude   Float?
+  orders      Order[]
 
   @@index([userId])
   @@index([cityId])
@@ -85,10 +152,288 @@ model RiderProfile {
   vehicleNo    String
   cityId       Int
   city         City              @relation(fields: [cityId], references: [id])
-  verification RiderVerification @default(PENDING)
-  availability Availability      @default(OFFLINE)
-  rating       Float             @default(0)
-  createdAt    DateTime          @default(now())
+  verification     RiderVerification @default(PENDING)
+  availability     Availability      @default(OFFLINE)
+  rating           Float             @default(0)
+  disputeFlagCount Int               @default(0)
+  isFlagged        Boolean           @default(false)
+  currentLatitude  Float?
+  currentLongitude Float?
+  locationUpdatedAt DateTime?
+  createdAt        DateTime          @default(now())
+  orders           Order[]
+  declines         OrderDecline[]
+  earnings         RiderEarning[]
 
   @@index([cityId])
+}
+
+model RefreshToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------- Phase 2: items and official rates
+
+model Category {
+  id             Int            @id @default(autoincrement())
+  name           String         @unique
+  toleranceType  ToleranceType?
+  toleranceValue Int?
+  items          Item[]
+}
+
+model Item {
+  id             Int            @id @default(autoincrement())
+  name           String         @unique
+  unit           String
+  categoryId     Int
+  category       Category       @relation(fields: [categoryId], references: [id])
+  isActive       Boolean        @default(true)
+  toleranceType  ToleranceType?
+  toleranceValue Int?
+  rates          OfficialRate[]
+  orderItems     OrderItem[]
+
+  @@index([categoryId])
+}
+
+// One official (reference) price per item per city, in PKR
+model OfficialRate {
+  id        Int      @id @default(autoincrement())
+  itemId    Int
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  cityId    Int
+  city      City     @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  price     Int
+  updatedAt DateTime @updatedAt
+
+  @@unique([itemId, cityId])
+  @@index([cityId])
+}
+
+// ---------------------------------------------------------------- Phase 3: orders and assignment
+
+model Order {
+  id             Int              @id @default(autoincrement())
+  customerId     Int
+  customer       User             @relation(fields: [customerId], references: [id])
+  riderId        Int?
+  rider          RiderProfile?    @relation(fields: [riderId], references: [id])
+  cityId         Int
+  city           City             @relation(fields: [cityId], references: [id])
+  addressId      Int?
+  address        Address?         @relation(fields: [addressId], references: [id])
+  status         OrderStatus      @default(PENDING)
+  estimatedTotal Int
+  finalTotal     Int?
+  notes          String?          @db.Text
+  createdAt      DateTime         @default(now())
+  assignedAt     DateTime?
+  deliveredAt    DateTime?
+  items          OrderItem[]
+  logs           OrderStatusLog[]
+  declines       OrderDecline[]
+  approvals      PriceApproval[]
+  bill           Bill?
+  disputes       Dispute[]
+  messages       OrderMessage[]
+  earning        RiderEarning?
+  notifications  Notification[]
+
+  @@index([customerId])
+  @@index([riderId])
+  @@index([status, cityId])
+}
+
+model OrderItem {
+  id               Int             @id @default(autoincrement())
+  orderId          Int
+  order            Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  itemId           Int?
+  item             Item?           @relation(fields: [itemId], references: [id])
+  name             String
+  unit             String
+  quantity         Float
+  officialRate     Int
+  lineTotal        Int
+  actualRate       Int?
+  difference       Int?
+  itemStatus       OrderItemStatus @default(PENDING)
+  substitutionNote String?
+  slipImageUrl     String?
+  approvals        PriceApproval[]
+
+  @@index([orderId])
+}
+
+model OrderStatusLog {
+  id            Int         @id @default(autoincrement())
+  orderId       Int
+  order         Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status        OrderStatus
+  note          String?
+  changedById   Int?
+  changedByRole Role?
+  createdAt     DateTime    @default(now())
+
+  @@index([orderId])
+}
+
+model OrderMessage {
+  id             Int      @id @default(autoincrement())
+  orderId        Int
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  senderId       Int
+  sender         User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  senderRole     Role
+  message        String   @db.Text
+  isContactShare Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([orderId, createdAt])
+  @@index([senderId])
+}
+
+// A rider who declined an order is not offered the same order again
+model OrderDecline {
+  orderId   Int
+  order     Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  riderId   Int
+  rider     RiderProfile @relation(fields: [riderId], references: [id], onDelete: Cascade)
+  createdAt DateTime     @default(now())
+
+  @@id([orderId, riderId])
+}
+
+// ---------------------------------------------------------------- Phase 4: settings, price approvals, bills, disputes, notifications
+
+model SystemSetting {
+  id                     Int           @id @default(autoincrement())
+  key                    String        @unique
+  deliveryFeeFlat        Int           @default(100)
+  deliveryFeeRule        String        @default("FLAT")
+  defaultToleranceType   ToleranceType @default(PERCENT)
+  defaultToleranceValue  Int           @default(5)
+  approvalTimeoutMinutes Int           @default(5)
+  disputeWindowHours     Int           @default(24)
+  timeoutAction          String        @default("EXPIRED")
+  updatedById            Int?
+  updatedBy              User?         @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  updatedAt              DateTime      @updatedAt
+}
+
+model PriceApproval {
+  id                Int              @id @default(autoincrement())
+  orderId           Int
+  order             Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItemId       Int
+  orderItem         OrderItem        @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  officialRate      Int
+  actualRate        Int
+  diffAmount        Int
+  diffPercent       Float
+  toleranceType     ToleranceType
+  toleranceValue    Int
+  decision          ApprovalDecision @default(PENDING)
+  customerAction    String?
+  requestedAt       DateTime         @default(now())
+  expiresAt         DateTime
+  decidedAt         DateTime?
+  decidedByRole     Role?
+  resolvedByAdminId Int?
+  resolutionNote    String?
+
+  @@index([orderId])
+  @@index([orderItemId])
+  @@index([decision])
+}
+
+model Bill {
+  id             Int              @id @default(autoincrement())
+  orderId        Int              @unique
+  order          Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  subtotal       Int
+  deliveryCharge Int
+  discount       Int              @default(0)
+  grandTotal     Int
+  slipImages     String?          @db.Text
+  isFinalized    Boolean          @default(false)
+  generatedAt    DateTime         @default(now())
+  finalizedAt    DateTime?
+  adjustments    BillAdjustment[]
+  disputes       Dispute[]
+}
+
+model BillAdjustment {
+  id        Int      @id @default(autoincrement())
+  billId    Int
+  bill      Bill     @relation(fields: [billId], references: [id], onDelete: Cascade)
+  adminId   Int
+  admin     User     @relation(fields: [adminId], references: [id])
+  amount    Int
+  reason    String   @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([billId])
+}
+
+model Dispute {
+  id           Int           @id @default(autoincrement())
+  orderId      Int
+  order        Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  billId       Int
+  bill         Bill          @relation(fields: [billId], references: [id], onDelete: Cascade)
+  customerId   Int
+  customer     User          @relation("CustomerDisputes", fields: [customerId], references: [id])
+  reason       String        @db.Text
+  status       DisputeStatus @default(OPEN)
+  resolution   String?       @db.Text
+  resolvedById Int?
+  resolvedBy   User?         @relation("AdminResolvedDisputes", fields: [resolvedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime      @default(now())
+  resolvedAt   DateTime?
+
+  @@index([orderId])
+  @@index([billId])
+  @@index([customerId])
+  @@index([status])
+}
+
+model RiderEarning {
+  id        Int          @id @default(autoincrement())
+  riderId   Int
+  rider     RiderProfile @relation(fields: [riderId], references: [id], onDelete: Cascade)
+  orderId   Int          @unique
+  order     Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  amount    Int
+  createdAt DateTime     @default(now())
+
+  @@index([riderId])
+}
+
+model Notification {
+  id             Int                 @id @default(autoincrement())
+  userId         Int
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orderId        Int?
+  order          Order?              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  type           String
+  title          String
+  message        String              @db.Text
+  channel        NotificationChannel @default(IN_APP)
+  deliveryStatus String              @default("SENT")
+  isRead         Boolean             @default(false)
+  metadata       String?             @db.Text
+  createdAt      DateTime            @default(now())
+
+  @@index([userId, isRead])
+  @@index([orderId])
 }

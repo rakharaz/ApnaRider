@@ -1,4 +1,8 @@
 node_modules
 .next
 .env
+coverage/
 *.log
+public/uploads/slips/
+playwright-report/
+test-results/

@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import PasswordInput from '@/components/PasswordInput';
 
 const VEHICLES = ['Motorcycle', 'Bicycle', 'Car', 'Rickshaw / Loader'];
 
@@ -37,7 +38,7 @@ export default function RegisterForm({ cities }) {
         <div><label className="label">Full name</label><input name="name" className="input" required /></div>
         <div><label className="label">Mobile number</label><input name="mobile" className="input" placeholder="03001234567" required /></div>
         <div><label className="label">Email <span className="text-slate-400">(optional)</span></label><input name="email" type="email" className="input" /></div>
-        <div><label className="label">Password</label><input name="password" type="password" minLength={8} className="input" placeholder="Min 8 characters" required /></div>
+        <div><label className="label">Password</label><PasswordInput name="password" minLength={8} placeholder="Min 8 characters" required /></div>
         <div className="sm:col-span-2">
           <label className="label">City</label>
           <select name="cityId" className="input" required defaultValue="">

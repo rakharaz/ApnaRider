@@ -1,9 +1,10 @@
 import './globals.css';
+import 'leaflet/dist/leaflet.css';
 import Navbar from '@/components/Navbar';
 
 export const metadata = {
-  title: 'SmartRider — On-Demand Shopping and Delivery',
-  description: 'SmartRider (Apna Rider): transparent on-demand shopping and delivery.'
+  title: 'ApnaRider — Shop, Approve, Get It Delivered',
+  description: 'ApnaRider: on-demand shopping and delivery with live rates and live rider tracking.'
 };
 
 export default function RootLayout({ children }) {

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbo",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "start": "next start",
     "test": "npm run test:unit && npm run test:integration",
     "test:unit": "vitest run tests/unit",

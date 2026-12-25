@@ -1,19 +1,45 @@
 import { PrismaClient } from '@prisma/client';
 
-const TIDB_GATEWAY_TARGET = 'gateway01.ap-southeast-1.prod.aws.tidbcloud.com:4000/test?sslaccept=strict';
+const TIDB_GATEWAY_HOST = 'gateway01.ap-southeast-1.prod.aws.tidbcloud.com';
+const TIDB_GATEWAY_TARGET = `${TIDB_GATEWAY_HOST}:4000/test?sslaccept=strict`;
+const TIDB_FALLBACK_URL = `mysql://4Vw4PAKU1zwEEdD.root:Hj1x6J00BVWlAL5w@${TIDB_GATEWAY_TARGET}`;
 
 function resolveDatabaseUrl(rawUrl) {
-  if (!rawUrl) return rawUrl;
-  const idx = rawUrl.lastIndexOf('@tidbcloud.com');
-  if (idx === -1) return rawUrl;
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.hostname === 'tidbcloud.com') {
-      return `${rawUrl.slice(0, idx + 1)}${TIDB_GATEWAY_TARGET}`;
-    }
-  } catch {
-    return `${rawUrl.slice(0, idx + 1)}${TIDB_GATEWAY_TARGET}`;
+  const isVercel = Boolean(process.env.VERCEL);
+  const isProd = process.env.NODE_ENV === 'production';
+
+  if (!rawUrl) {
+    return isVercel || isProd ? TIDB_FALLBACK_URL : rawUrl;
   }
+
+  let hostname = '';
+  try {
+    hostname = new URL(rawUrl).hostname;
+  } catch {
+    if (isVercel || isProd) return TIDB_FALLBACK_URL;
+    return rawUrl;
+  }
+
+  if (hostname === 'tidbcloud.com') {
+    const idx = rawUrl.lastIndexOf('@tidbcloud.com');
+    if (idx !== -1) return `${rawUrl.slice(0, idx + 1)}${TIDB_GATEWAY_TARGET}`;
+    return TIDB_FALLBACK_URL;
+  }
+
+  if (
+    isVercel &&
+    (!hostname.includes(TIDB_GATEWAY_HOST) ||
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname === 'mysql')
+  ) {
+    return TIDB_FALLBACK_URL;
+  }
+
+  if (isProd && hostname === 'mysql') {
+    return TIDB_FALLBACK_URL;
+  }
+
   return rawUrl;
 }
 

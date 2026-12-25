@@ -1,0 +1,10 @@
+node_modules
+.next
+.git
+coverage
+.env
+.env.*
+*.log
+public/uploads/slips
+playwright-report
+test-results

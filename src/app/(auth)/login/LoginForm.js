@@ -27,7 +27,13 @@ export default function LoginForm() {
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <div><label className="label">Mobile or email</label><input name="identifier" className="input" placeholder="03001234567" required /></div>
-      <div><label className="label">Password</label><PasswordInput name="password" required /></div>
+      <div>
+        <div className="flex items-center justify-between">
+          <label className="label">Password</label>
+          <Link href="/forgot-password" className="text-sm font-medium text-brand-700 hover:underline">Forgot Password?</Link>
+        </div>
+        <PasswordInput name="password" required />
+      </div>
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       <button className="btn w-full" disabled={loading}>{loading ? 'Signing in…' : 'Login'}</button>
       <p className="text-center text-sm text-slate-500">New here? <Link href="/register" className="font-medium text-brand-700">Create an account</Link></p>

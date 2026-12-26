@@ -142,7 +142,7 @@
       "post": {
         "tags": ["Auth"],
         "summary": "Register a customer or rider",
-        "description": "A CUSTOMER registration needs an address; a RIDER registration needs CNIC and vehicle details. A successful response sets session cookies.",
+        "description": "Email and a valid REGISTER OTP are required. A CUSTOMER registration needs an address; a RIDER registration needs CNIC and vehicle details. A successful response sets session cookies.",
         "requestBody": {
           "required": true,
           "content": {
@@ -153,6 +153,7 @@
                   "name": { "type": "string", "minLength": 3 },
                   "mobile": { "type": "string", "example": "03001234567" },
                   "email": { "type": "string", "format": "email" },
+                  "otp": { "type": "string", "pattern": "^\\d{6}$", "description": "Six-digit email verification code." },
                   "password": { "type": "string", "minLength": 8 },
                   "cityId": { "type": "integer" },
                   "role": { "type": "string", "enum": ["CUSTOMER", "RIDER"] },
@@ -161,7 +162,7 @@
                   "vehicleType": { "type": "string" },
                   "vehicleNo": { "type": "string" }
                 },
-                "required": ["name", "mobile", "password", "cityId"]
+                "required": ["name", "mobile", "email", "otp", "password", "cityId"]
               }
             }
           }
@@ -181,6 +182,60 @@
           },
           "400": { "$ref": "#/components/responses/BadRequest" },
           "409": { "description": "Mobile, email, or CNIC already registered" }
+        }
+      }
+    },
+    "/api/auth/send-otp": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Send an email verification or password reset OTP",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "purpose": { "type": "string", "enum": ["REGISTER", "RESET_PASSWORD"] }
+                },
+                "required": ["email", "purpose"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "OTP request accepted" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "429": { "description": "OTP request rate limit reached" }
+        }
+      }
+    },
+    "/api/auth/reset-password": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Reset a password using an email OTP",
+        "description": "RIDER accounts must also submit their registered 13-digit CNIC.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "otp": { "type": "string", "pattern": "^\\d{6}$" },
+                  "cnic": { "type": "string", "description": "Required for RIDER accounts." },
+                  "newPassword": { "type": "string", "minLength": 8 }
+                },
+                "required": ["email", "otp", "newPassword"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Password updated and refresh tokens revoked" },
+          "400": { "$ref": "#/components/responses/BadRequest" }
         }
       }
     },
@@ -522,6 +577,36 @@
                 "disputeWindowHours": 24,
                 "timeoutAction": "EXPIRED"
               }
+            }
+          }
+        },
+        "/api/admin/profile": {
+          "patch": {
+            "tags": ["Admin"],
+            "summary": "Update admin email, mobile number, or password",
+            "description": "Changing the password requires the current password and revokes all refresh tokens.",
+            "security": [{ "sessionCookie": [] }, { "bearerAuth": [] }],
+            "requestBody": {
+              "required": true,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "email": { "type": "string", "format": "email" },
+                      "mobile": { "type": "string", "example": "03001234567" },
+                      "currentPassword": { "type": "string" },
+                      "newPassword": { "type": "string", "minLength": 8 }
+                    },
+                    "required": ["email", "mobile"]
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": { "description": "Admin profile updated" },
+              "400": { "$ref": "#/components/responses/BadRequest" },
+              "403": { "description": "Current password is incorrect" }
             }
           }
         },

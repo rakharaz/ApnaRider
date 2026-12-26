@@ -10,13 +10,50 @@ export default function RegisterForm({ cities }) {
   const router = useRouter();
   const [role, setRole] = useState('CUSTOMER');
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [email, setEmail] = useState('');
+  const [otpEmail, setOtpEmail] = useState('');
+  const [sendingOtp, setSendingOtp] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  async function sendOtp() {
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError('Enter a valid email address before requesting an OTP.');
+      return;
+    }
+    setError('');
+    setMessage('');
+    setSendingOtp(true);
+    try {
+      const res = await fetch('/api/auth/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, purpose: 'REGISTER' })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Unable to send OTP.');
+        return;
+      }
+      setOtpEmail(email.trim().toLowerCase());
+      setMessage('If this email can be registered, an OTP has been sent.');
+    } catch {
+      setError('Network error. Please try again.');
+    } finally {
+      setSendingOtp(false);
+    }
+  }
 
   async function onSubmit(e) {
     e.preventDefault();
     setError(''); setLoading(true);
     const body = Object.fromEntries(new FormData(e.target));
     body.role = role;
+    if (String(body.email).trim().toLowerCase() !== otpEmail) {
+      setError('Send an OTP to this email address before registering.');
+      setLoading(false);
+      return;
+    }
     try {
       const res = await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const data = await res.json();
@@ -37,7 +74,30 @@ export default function RegisterForm({ cities }) {
       <div className="grid gap-4 sm:grid-cols-2">
         <div><label className="label">Full name</label><input name="name" className="input" required /></div>
         <div><label className="label">Mobile number</label><input name="mobile" className="input" placeholder="03001234567" required /></div>
-        <div><label className="label">Email <span className="text-slate-400">(optional)</span></label><input name="email" type="email" className="input" /></div>
+        <div className="sm:col-span-2">
+          <label className="label">Email</label>
+          <div className="flex gap-2">
+            <input
+              name="email"
+              type="email"
+              className="input min-w-0 flex-1"
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setOtpEmail('');
+                setMessage('');
+              }}
+              required
+            />
+            <button type="button" className="btn-outline shrink-0" onClick={sendOtp} disabled={sendingOtp}>
+              {sendingOtp ? 'Sending…' : 'Send OTP'}
+            </button>
+          </div>
+        </div>
+        <div>
+          <label className="label">Email OTP</label>
+          <input name="otp" className="input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="6-digit code" required />
+        </div>
         <div><label className="label">Password</label><PasswordInput name="password" minLength={8} placeholder="Min 8 characters" required /></div>
         <div className="sm:col-span-2">
           <label className="label">City</label>
@@ -66,6 +126,7 @@ export default function RegisterForm({ cities }) {
       )}
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {message && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{message}</p>}
       <button className="btn w-full" disabled={loading}>{loading ? 'Creating account…' : 'Register'}</button>
       <p className="text-center text-sm text-slate-500">Already registered? <Link href="/login" className="font-medium text-brand-700">Login</Link></p>
     </form>

@@ -12,7 +12,7 @@ Next.js 14 (App Router) + Prisma + MySQL + Tailwind CSS.
 - Baqi modules ke placeholder cards (Phase 2 se 6)
 
 ## Setup (Windows + XAMPP)
-1. **Node.js 18.17+** install karein (nodejs.org, LTS).
+1. **Node.js 20+** install karein (nodejs.org, LTS).
 2. XAMPP Control Panel mein **MySQL Start** karein.
 3. Project folder mein terminal kholen:
    ```
@@ -23,6 +23,7 @@ Next.js 14 (App Router) + Prisma + MySQL + Tailwind CSS.
    - `DATABASE_URL` — XAMPP default `mysql://root:@localhost:3306/smartrider` hai (agar root ka password hai to `root:PASSWORD@`).
    - `AUTH_SECRET` — koi lambi random string. Generate karne ke liye:
      `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
+   - Gmail OTP email delivery ke liye `SMTP_EMAIL` aur Gmail App Password `SMTP_APP_PASSWORD` set karein. SMTP configuration ke bina local development mein OTP console par log hota hai.
 5. Database tables banayein aur cities + admin seed karein:
    ```
    npx prisma db push
@@ -39,10 +40,11 @@ Mobile: `03000000000`   Password: `Admin@12345`
 (`.env` mein `ADMIN_MOBILE` / `ADMIN_PASSWORD` se badal sakte hain, seed se pehle.) **Deploy se pehle password zaroor badlein.**
 
 ## Test flow
-1. `/register` par Customer account banayein -> customer dashboard khulega.
+1. `/register` par Customer ya Rider account banayein. Email OTP verify karne ke baad account create hota hai.
 2. Logout karke Rider account banayein -> "awaiting verification" dikhega.
 3. Admin se login karein -> `/admin/riders` par rider ko Approve karein.
 4. Rider dobara login/refresh karein -> status "verified".
+5. `/forgot-password` par email OTP se password reset karein; Rider reset ke liye registered CNIC bhi chahiye.
 
 ## Folder structure
 ```

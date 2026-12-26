@@ -85,6 +85,11 @@ enum NotificationChannel {
   WEBHOOK
 }
 
+enum OtpPurpose {
+  REGISTER
+  RESET_PASSWORD
+}
+
 model City {
   id        Int            @id @default(autoincrement())
   name      String         @unique
@@ -105,6 +110,7 @@ model User {
   role           Role          @default(CUSTOMER)
   status         AccountStatus @default(ACTIVE)
   mobileVerified Boolean       @default(false)
+  emailVerified  Boolean       @default(false)
   failedAttempts Int           @default(0)
   lockedUntil    DateTime?
   cityId              Int?
@@ -436,4 +442,18 @@ model Notification {
 
   @@index([userId, isRead])
   @@index([orderId])
+}
+
+model OtpCode {
+  id        Int        @id @default(autoincrement())
+  email     String
+  purpose   OtpPurpose
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int        @default(0)
+  usedAt    DateTime?
+  createdAt DateTime   @default(now())
+
+  @@index([email, purpose])
+  @@index([expiresAt])
 }

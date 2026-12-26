@@ -2,8 +2,9 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/clientApi';
+import ProfileSecurityForm from './ProfileSecurityForm';
 
-export default function SettingsForm({ initialSettings }) {
+export default function SettingsForm({ initialSettings, initialProfile }) {
   const [form, setForm] = useState({
     defaultToleranceType: initialSettings.defaultToleranceType || 'PERCENT',
     defaultToleranceValue: String(initialSettings.defaultToleranceValue ?? 5),
@@ -53,6 +54,7 @@ export default function SettingsForm({ initialSettings }) {
 
   return (
     <div className="space-y-6">
+      <ProfileSecurityForm initialProfile={initialProfile} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">System settings</h1>

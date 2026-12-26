@@ -15,6 +15,11 @@ export default async function Navbar() {
           {s ? (
             <>
               <NotificationBell role={s.role} />
+              {s.role === 'ADMIN' && (
+                <Link href="/admin/settings" className="font-medium text-ink-700 hover:text-brand-700">
+                  Profile &amp; Security
+                </Link>
+              )}
               <Link href={dashboardFor(s.role)} className="font-medium text-ink-700 hover:text-brand-700">
                 {s.name} <span className="text-xs text-slate-400">({String(s.role).toLowerCase()})</span>
               </Link>

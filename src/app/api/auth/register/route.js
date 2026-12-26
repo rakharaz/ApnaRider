@@ -3,23 +3,25 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/db';
 import { issueTokens, dashboardFor } from '@/lib/auth';
 import { normalizeMobile, isValidMobile, normalizeCnic, isValidCnic, isValidEmail, VEHICLE_TYPES } from '@/lib/validators';
+import { verifyAndConsumeOtp } from '@/lib/otp';
 
 const bad = (error, status = 400) => NextResponse.json({ error }, { status });
 
 export async function POST(req) {
   let b;
   try { b = await req.json(); } catch { return bad('Invalid request'); }
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return bad('Invalid request');
 
   const role = b.role === 'RIDER' ? 'RIDER' : 'CUSTOMER';
   const name = String(b.name || '').trim();
   const mobile = normalizeMobile(b.mobile);
-  const email = String(b.email || '').trim().toLowerCase() || null;
+  const email = String(b.email || '').trim().toLowerCase();
   const password = String(b.password || '');
   const cityId = Number(b.cityId);
 
   if (name.length < 3) return bad('Please enter your full name.');
   if (!isValidMobile(mobile)) return bad('Enter a valid mobile number (e.g. 03001234567).');
-  if (email && !isValidEmail(email)) return bad('Enter a valid email address.');
+  if (!email || !isValidEmail(email)) return bad('Enter a valid email address.');
   if (password.length < 8) return bad('Password must be at least 8 characters.');
 
   const city = await prisma.city.findFirst({ where: { id: cityId || -1, isActive: true } });
@@ -42,11 +44,30 @@ export async function POST(req) {
   }
 
   if (await prisma.user.findUnique({ where: { mobile } })) return bad('This mobile number is already registered.', 409);
-  if (email && (await prisma.user.findUnique({ where: { email } }))) return bad('This email is already registered.', 409);
+  if (await prisma.user.findUnique({ where: { email } })) return bad('This email is already registered.', 409);
 
-  const user = await prisma.user.create({
-    data: { name, mobile, email, role, cityId: city.id, passwordHash: await bcrypt.hash(password, 10), ...extra }
-  });
+  const otp = await verifyAndConsumeOtp({ email, purpose: 'REGISTER', code: b.otp });
+  if (!otp.ok) return bad(otp.error, 400);
+
+  let user;
+  try {
+    user = await prisma.user.create({
+      data: {
+        name,
+        mobile,
+        email,
+        emailVerified: true,
+        role,
+        cityId: city.id,
+        passwordHash: await bcrypt.hash(password, 10),
+        ...extra
+      }
+    });
+  } catch (error) {
+    if (error?.code === 'P2002') return bad('This mobile number or email is already registered.', 409);
+    console.error('[auth/register]', error);
+    return bad('Unable to create your account. Please try again.', 500);
+  }
 
   const res = NextResponse.json({ redirect: dashboardFor(user.role) }, { status: 201 });
   await issueTokens(res, user);

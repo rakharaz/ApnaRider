@@ -37,6 +37,7 @@ export default async function AdminDashboard() {
         <Link href="/admin/rates" className="btn">Official rates</Link>
         <Link href="/admin/orders" className="btn-dark">Orders</Link>
         <Link href="/admin/settings" className="btn-outline">System settings</Link>
+        <Link href="/admin/settings" className="btn-outline">Profile &amp; Security</Link>
         <Link href="/admin/disputes" className="btn-outline">Disputes & escalations</Link>
       </div>
       <div className="grid gap-4 md:grid-cols-3">
